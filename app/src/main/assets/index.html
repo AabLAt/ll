@@ -3,63 +3,141 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>Mini Craft</title>
-<link rel="manifest" href="./manifest.json">
-<meta name="theme-color" content="#87ceeb">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="MiniCraft">
+<title>Mini Craft Survival</title>
 <style>
-  body { margin: 0; overflow: hidden; background: #87ceeb; touch-action: none; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; overflow: hidden; background: #87ceeb; touch-action: none; font-family: sans-serif; }
+
+  /* 准星 */
+  #crosshair {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 14px; height: 14px; z-index: 15; pointer-events: none;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ''; position: absolute; background: rgba(255,255,255,0.85);
+  }
+  #crosshair::before { left: 6px; top: 0; width: 2px; height: 14px; }
+  #crosshair::after { top: 6px; left: 0; height: 2px; width: 14px; }
+
+  /* 左上状态 */
+  #hud {
+    position: fixed; top: 10px; left: 10px; z-index: 10;
+    background: rgba(0,0,0,0.45); padding: 8px 10px; border-radius: 8px;
+    color: #fff; font-size: 12px; min-width: 168px; pointer-events: none;
+  }
+  .bar { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .track {
+    flex: 1; height: 9px; background: rgba(255,255,255,0.25);
+    border-radius: 5px; overflow: hidden;
+  }
+  #hpFill { height: 100%; width: 100%; background: #e53935; }
+  #hungerFill { height: 100%; width: 100%; background: #f59e0b; }
+  #meatText { margin-top: 2px; font-weight: bold; }
+
+  /* 底部物品栏 */
+  #hotbar {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 6px; z-index: 20; touch-action: none;
+  }
+  .slot {
+    width: 50px; height: 54px; border-radius: 8px;
+    background: rgba(0,0,0,0.5); border: 2px solid rgba(255,255,255,0.35);
+    color: #fff; font-size: 10px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    position: relative; user-select: none;
+  }
+  .slot.active { border-color: #fff; background: rgba(255,255,255,0.28); }
+  .slot .swatch {
+    width: 20px; height: 20px; border-radius: 4px;
+    margin-bottom: 2px; border: 1px solid rgba(0,0,0,0.4);
+  }
+  .slot .count {
+    position: absolute; right: 3px; bottom: 1px;
+    font-size: 11px; font-weight: bold; text-shadow: 0 1px 2px #000;
+  }
+
+  /* 右下动作按钮 */
   #touch-ui {
-    position: fixed; bottom: 24px; right: 24px;
-    display: flex; gap: 12px; z-index: 10;
+    position: fixed; right: 16px; bottom: 16px; z-index: 20;
+    display: grid; grid-template-columns: repeat(2, 64px); gap: 8px;
   }
   .tbtn {
-    width: 68px; height: 68px; border-radius: 50%;
+    width: 64px; height: 64px; border-radius: 50%;
     background: rgba(0,0,0,0.45); color: #fff;
     border: 2px solid rgba(255,255,255,0.6);
-    font-size: 18px; font-weight: bold;
-    user-select: none; -webkit-tap-highlight-color: transparent;
+    font-size: 15px; font-weight: bold;
     display: flex; align-items: center; justify-content: center;
+    user-select: none;
   }
   .tbtn:active { background: rgba(255,255,255,0.5); color: #000; }
 
-  #joystick {
-    position: fixed; left: 32px; bottom: 32px;
-    z-index: 10;
-    display: none;
-  }
+  /* 左下摇杆 */
+  #joystick { position: fixed; left: 24px; bottom: 24px; z-index: 10; display: none; }
   @media (pointer: coarse) { #joystick { display: block; } }
   #joy-base {
-    width: 130px; height: 130px; border-radius: 50%;
-    background: rgba(0,0,0,0.28);
-    border: 2px solid rgba(255,255,255,0.5);
-    position: relative;
-    touch-action: none;
-    -webkit-tap-highlight-color: transparent;
+    width: 120px; height: 120px; border-radius: 50%;
+    background: rgba(0,0,0,0.28); border: 2px solid rgba(255,255,255,0.5);
+    position: relative; touch-action: none;
   }
   #joy-knob {
     position: absolute; left: 50%; top: 50%;
-    width: 54px; height: 54px; margin: -27px 0 0 -27px;
-    border-radius: 50%;
-    background: rgba(255,255,255,0.75);
-    transition: transform 0.05s linear;
+    width: 50px; height: 50px; margin: -25px 0 0 -25px;
+    border-radius: 50%; background: rgba(255,255,255,0.75);
     pointer-events: none;
+  }
+
+  /* 提示 */
+  #toast {
+    position: fixed; left: 50%; bottom: 82px; transform: translateX(-50%);
+    background: rgba(0,0,0,0.65); color: #fff; padding: 6px 12px;
+    border-radius: 6px; font-size: 13px; opacity: 0;
+    transition: opacity 0.2s; pointer-events: none; z-index: 30;
+    white-space: nowrap;
+  }
+
+  /* 死亡界面 */
+  #death {
+    position: fixed; inset: 0; background: rgba(120,0,0,0.75);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 100; color: #fff;
+  }
+  #death h1 { font-size: 34px; margin: 0 0 8px; }
+  #death p { margin: 0 0 20px; opacity: 0.9; }
+  #respawnBtn {
+    padding: 12px 28px; font-size: 18px; border: none; border-radius: 8px;
+    background: #5aa03c; color: #fff; font-weight: bold;
   }
 </style>
 </head>
 <body>
 
-<div id="joystick">
-  <div id="joy-base">
-    <div id="joy-knob"></div>
-  </div>
+<div id="crosshair"></div>
+
+<div id="hud">
+  <div class="bar"><span>生命</span><div class="track"><div id="hpFill"></div></div><b id="hpText">20/20</b></div>
+  <div class="bar"><span>饥饿</span><div class="track"><div id="hungerFill"></div></div><b id="hungerText">20/20</b></div>
+  <div id="meatText">🥩 肉 x2</div>
 </div>
 
+<div id="joystick">
+  <div id="joy-base"><div id="joy-knob"></div></div>
+</div>
+
+<div id="hotbar"></div>
+
 <div id="touch-ui">
-  <div class="tbtn" id="btnDig">挖</div>
+  <div class="tbtn" id="btnDig">挖/打</div>
   <div class="tbtn" id="btnPlace">放</div>
   <div class="tbtn" id="btnJump">跳</div>
+  <div class="tbtn" id="btnEat">吃肉</div>
+</div>
+
+<div id="toast"></div>
+
+<div id="death">
+  <h1>你死了</h1>
+  <p id="deathCause">被怪物击败</p>
+  <button id="respawnBtn">重新出生</button>
 </div>
 
 <script type="importmap">
@@ -68,7 +146,7 @@
 <script type="module">
 import * as THREE from 'three';
 
-// ===== 场景 =====
+// ================= 基础 =================
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87ceeb);
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 1000);
@@ -77,7 +155,12 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 document.body.appendChild(renderer.domElement);
 
-// ===== 贴图 =====
+scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+const dir = new THREE.DirectionalLight(0xffffff, 0.8);
+dir.position.set(1, 2, 1);
+scene.add(dir);
+
+// ================= 贴图 =================
 function makeTexture(drawFn) {
   const c = document.createElement('canvas');
   c.width = c.height = 16;
@@ -89,7 +172,7 @@ function makeTexture(drawFn) {
   return tex;
 }
 
-const grassTop = makeTexture(ctx => {
+const grassTopTex = makeTexture(ctx => {
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
     const g = 120 + Math.random() * 60;
     ctx.fillStyle = `rgb(${g * 0.4 | 0},${g | 0},${g * 0.35 | 0})`;
@@ -97,7 +180,7 @@ const grassTop = makeTexture(ctx => {
   }
 });
 
-const dirt = makeTexture(ctx => {
+const dirtTex = makeTexture(ctx => {
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
     const b = 90 + Math.random() * 50;
     ctx.fillStyle = `rgb(${b | 0},${b * 0.65 | 0},${b * 0.4 | 0})`;
@@ -105,7 +188,7 @@ const dirt = makeTexture(ctx => {
   }
 });
 
-const grassSide = makeTexture(ctx => {
+const grassSideTex = makeTexture(ctx => {
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
     if (y < 4) {
       const g = 120 + Math.random() * 60;
@@ -118,101 +201,419 @@ const grassSide = makeTexture(ctx => {
   }
 });
 
-// 材质数组顺序：+x -x +y -y +z -z
-const grassMat = [
-  new THREE.MeshLambertMaterial({ map: grassSide }),
-  new THREE.MeshLambertMaterial({ map: grassSide }),
-  new THREE.MeshLambertMaterial({ map: grassTop }),
-  new THREE.MeshLambertMaterial({ map: dirt }),
-  new THREE.MeshLambertMaterial({ map: grassSide }),
-  new THREE.MeshLambertMaterial({ map: grassSide }),
-];
-const dirtMat = new THREE.MeshLambertMaterial({ map: dirt });
+const stoneTex = makeTexture(ctx => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const v = 105 + Math.random() * 50;
+    ctx.fillStyle = `rgb(${v | 0},${v | 0},${(v + 4) | 0})`;
+    ctx.fillRect(x, y, 1, 1);
+  }
+});
 
-// ===== 地形 =====
+const woodSideTex = makeTexture(ctx => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const b = 70 + (x % 3) * 10 + Math.random() * 25;
+    ctx.fillStyle = `rgb(${b | 0},${b * 0.68 | 0},${b * 0.38 | 0})`;
+    ctx.fillRect(x, y, 1, 1);
+  }
+});
+
+const woodTopTex = makeTexture(ctx => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const dist = Math.hypot(x - 7.5, y - 7.5);
+    const v = 105 + (Math.floor(dist) % 2) * 25 + Math.random() * 15;
+    ctx.fillStyle = `rgb(${v | 0},${v * 0.72 | 0},${v * 0.45 | 0})`;
+    ctx.fillRect(x, y, 1, 1);
+  }
+});
+
+const matDirt = new THREE.MeshLambertMaterial({ map: dirtTex });
+const matStone = new THREE.MeshLambertMaterial({ map: stoneTex });
+const matGrassSide = new THREE.MeshLambertMaterial({ map: grassSideTex });
+const matGrassTop = new THREE.MeshLambertMaterial({ map: grassTopTex });
+const matWoodSide = new THREE.MeshLambertMaterial({ map: woodSideTex });
+const matWoodTop = new THREE.MeshLambertMaterial({ map: woodTopTex });
+
+const BLOCK_MATS = {
+  grass: [matGrassSide, matGrassSide, matGrassTop, matDirt, matGrassSide, matGrassSide],
+  dirt: matDirt,
+  stone: matStone,
+  wood: [matWoodSide, matWoodSide, matWoodTop, matWoodTop, matWoodSide, matWoodSide]
+};
+
+const BLOCK_DEFS = [
+  { id: 'grass', name: '草块', color: '#5aa03c' },
+  { id: 'dirt', name: '泥土', color: '#7a5030' },
+  { id: 'stone', name: '石头', color: '#8b8f94' },
+  { id: 'wood', name: '木头', color: '#6b4a2b' }
+];
+
+const BLOCK_NAMES = { grass: '草块', dirt: '泥土', stone: '石头', wood: '木头' };
+
+// ================= 世界 =================
+const WORLD_SIZE = 16;
+const EYE = 1.6;
+const PLAYER_R = 0.28;
+const SPEED = 5;
+const spawnX = 8, spawnZ = 8;
+
 const geo = new THREE.BoxGeometry(1, 1, 1);
 const world = new THREE.Group();
-const size = 16;
-for (let x = 0; x < size; x++) for (let z = 0; z < size; z++) {
-  const h = Math.floor(Math.random() * 3);
-  for (let y = 0; y <= h; y++) {
-    const isTop = y === h;
-    const m = new THREE.Mesh(geo, isTop ? grassMat : dirtMat);
-    m.position.set(x, y, z);
-    world.add(m);
+scene.add(world);
+const blocks = new Map(); // "x,y,z" -> mesh
+
+function bkey(x, y, z) { return `${x},${y},${z}`; }
+function isSolid(x, y, z) { return blocks.has(bkey(x, y, z)); }
+
+function addBlock(bx, by, bz, type) {
+  const k = bkey(bx, by, bz);
+  if (blocks.has(k)) return;
+  const mesh = new THREE.Mesh(geo, BLOCK_MATS[type]);
+  mesh.position.set(bx, by, bz);
+  mesh.userData = { type, bx, by, bz };
+  world.add(mesh);
+  blocks.set(k, mesh);
+}
+
+function rand2(x, z) {
+  const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+// 生成地形
+for (let x = 0; x < WORLD_SIZE; x++) {
+  for (let z = 0; z < WORLD_SIZE; z++) {
+    const h = Math.max(0, Math.min(3,
+      Math.floor(1.2 + Math.sin(x * 0.5) * 0.8 + Math.cos(z * 0.4) * 0.8 + rand2(x, z) * 0.6)
+    ));
+    for (let y = 0; y <= h; y++) {
+      let type = 'stone';
+      if (y === h) type = 'grass';
+      else if (y >= 1) type = 'dirt';
+      addBlock(x, y, z, type);
+    }
+    // 树
+    if (h >= 1 && x > 2 && x < WORLD_SIZE - 3 && z > 2 && z < WORLD_SIZE - 3 &&
+        !(x === spawnX && z === spawnZ) && rand2(x * 3.1 + 4, z * 2.7 + 9) > 0.88) {
+      const th = 2 + Math.floor(rand2(x + 9, z + 5) * 2);
+      for (let ty = 1; ty <= th; ty++) addBlock(x, h + ty, z, 'wood');
+    }
   }
 }
-scene.add(world);
 
-// ===== 光照 =====
-scene.add(new THREE.AmbientLight(0xffffff, 0.6));
-const dir = new THREE.DirectionalLight(0xffffff, 0.8);
-dir.position.set(1, 2, 1);
-scene.add(dir);
+function findTopAt(x, z) {
+  for (let by = 8; by >= 0; by--) {
+    if (isSolid(x, by, z)) return by + 0.5;
+  }
+  return 0.5;
+}
 
-// ===== 玩家 =====
+// ================= 玩家 =================
 const player = {
-  pos: new THREE.Vector3(8, 12, 8),
+  pos: new THREE.Vector3(),
   vel: new THREE.Vector3(),
   yaw: 0, pitch: 0,
-  onGround: false
+  onGround: true
 };
+let fallStartFootY = 0;
+
+function resetPlayer() {
+  const top = findTopAt(spawnX, spawnZ);
+  player.pos.set(spawnX, top + EYE, spawnZ);
+  player.vel.set(0, 0, 0);
+  player.yaw = 0;
+  player.pitch = 0;
+  player.onGround = true;
+  fallStartFootY = top;
+}
+resetPlayer();
+
+// ================= 生存状态 =================
+let hp = 20;
+let hunger = 20;
+let meat = 2;
+let isDead = false;
+const inventory = { grass: 2, dirt: 4, stone: 2, wood: 2 };
+let selectedBlock = 'grass';
+
+// UI 引用
+const hpFillEl = document.getElementById('hpFill');
+const hpTextEl = document.getElementById('hpText');
+const hungerFillEl = document.getElementById('hungerFill');
+const hungerTextEl = document.getElementById('hungerText');
+const meatTextEl = document.getElementById('meatText');
+const hotbarEl = document.getElementById('hotbar');
+const toastEl = document.getElementById('toast');
+const deathOverlay = document.getElementById('death');
+const deathCauseEl = document.getElementById('deathCause');
+const respawnBtn = document.getElementById('respawnBtn');
+
+let toastTimer = null;
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.style.opacity = '1';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toastEl.style.opacity = '0'; }, 1600);
+}
+
+function updateHUD() {
+  hpFillEl.style.width = `${(hp / 20) * 100}%`;
+  hpTextEl.textContent = `${Math.ceil(hp)}/20`;
+  hungerFillEl.style.width = `${(hunger / 20) * 100}%`;
+  hungerTextEl.textContent = `${Math.ceil(hunger)}/20`;
+  meatTextEl.textContent = `🥩 肉 x${meat}`;
+
+  hotbarEl.innerHTML = '';
+  for (const def of BLOCK_DEFS) {
+    const slot = document.createElement('div');
+    slot.className = 'slot' + (selectedBlock === def.id ? ' active' : '');
+    slot.innerHTML =
+      `<div class="swatch" style="background:${def.color}"></div>` +
+      `<span>${def.name}</span>` +
+      `<span class="count">${inventory[def.id] || 0}</span>`;
+    const choose = e => {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      selectedBlock = def.id;
+      updateHUD();
+    };
+    slot.addEventListener('touchstart', choose, { passive: false });
+    slot.addEventListener('mousedown', choose);
+    hotbarEl.appendChild(slot);
+  }
+}
+
+function damagePlayer(amount, cause) {
+  if (isDead || amount <= 0) return;
+  hp = Math.max(0, hp - amount);
+  updateHUD();
+  if (hp <= 0) die(cause);
+}
+
+function die(cause) {
+  isDead = true;
+  deathCauseEl.textContent = cause || '你死了';
+  deathOverlay.style.display = 'flex';
+  if (document.exitPointerLock) document.exitPointerLock();
+}
+
+function respawn() {
+  isDead = false;
+  hp = 20;
+  hunger = 20;
+  meat = Math.max(meat, 2);
+  deathOverlay.style.display = 'none';
+  for (const m of monsters) scene.remove(m.mesh);
+  monsters.length = 0;
+  resetPlayer();
+  updateHUD();
+}
+respawnBtn.addEventListener('click', respawn);
+respawnBtn.addEventListener('touchstart', e => { e.preventDefault(); respawn(); }, { passive: false });
+
+// ================= 碰撞与物理 =================
+function collidesAt(x, footY, z, height = 1.75, radius = PLAYER_R) {
+  const minBX = Math.floor((x - radius) + 0.5);
+  const maxBX = Math.floor((x + radius) + 0.5);
+  const minBZ = Math.floor((z - radius) + 0.5);
+  const maxBZ = Math.floor((z + radius) + 0.5);
+  const minBY = Math.floor((footY + 0.02) + 0.5);
+  const maxBY = Math.floor((footY + height - 0.02) + 0.5);
+  for (let bx = minBX; bx <= maxBX; bx++) {
+    for (let by = minBY; by <= maxBY; by++) {
+      for (let bz = minBZ; bz <= maxBZ; bz++) {
+        if (isSolid(bx, by, bz)) {
+          if (Math.abs(x - bx) < radius + 0.5 &&
+              Math.abs(z - bz) < radius + 0.5 &&
+              footY < by + 0.5 && footY + height > by - 0.5) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function getSupport(x, z, maxFootY, radius = PLAYER_R) {
+  const minBX = Math.floor((x - radius) + 0.5);
+  const maxBX = Math.floor((x + radius) + 0.5);
+  const minBZ = Math.floor((z - radius) + 0.5);
+  const maxBZ = Math.floor((z + radius) + 0.5);
+  let best = -Infinity;
+  const startBY = Math.floor(maxFootY + 0.3 + 0.5);
+  for (let bx = minBX; bx <= maxBX; bx++) {
+    for (let bz = minBZ; bz <= maxBZ; bz++) {
+      if (Math.abs(x - bx) < radius + 0.5 && Math.abs(z - bz) < radius + 0.5) {
+        for (let by = startBY; by >= -2; by--) {
+          if (isSolid(bx, by, bz)) {
+            const top = by + 0.5;
+            if (top <= maxFootY + 0.3) {
+              if (top > best) best = top;
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+  return best;
+}
+
+function tryJump() {
+  if (isDead) return;
+  if (player.onGround) {
+    player.vel.y = 8.2;
+    player.onGround = false;
+    fallStartFootY = player.pos.y - EYE;
+  }
+}
+
+// ================= 输入 =================
 const keys = {};
-addEventListener('keydown', e => keys[e.code] = true);
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Digit1') { selectedBlock = 'grass'; updateHUD(); }
+  if (e.code === 'Digit2') { selectedBlock = 'dirt'; updateHUD(); }
+  if (e.code === 'Digit3') { selectedBlock = 'stone'; updateHUD(); }
+  if (e.code === 'Digit4') { selectedBlock = 'wood'; updateHUD(); }
+  if (e.code === 'KeyE') tryEat();
+});
 addEventListener('keyup', e => keys[e.code] = false);
+
 addEventListener('mousemove', e => {
-  if (document.pointerLockElement === renderer.domElement) {
+  if (document.pointerLockElement === renderer.domElement && !isDead) {
     player.yaw -= e.movementX * 0.002;
     player.pitch -= e.movementY * 0.002;
     player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch));
   }
 });
+
 renderer.domElement.addEventListener('click', () => {
-  if (!('ontouchstart' in window)) {
+  if (!('ontouchstart' in window) && !isDead) {
     renderer.domElement.requestPointerLock();
   }
 });
 
-// ===== 挖 / 放方块 =====
+// 射线
 const raycaster = new THREE.Raycaster();
 const center = new THREE.Vector2(0, 0);
 
-function tryDig() {
+function tryDigOrAttack() {
+  if (isDead) return;
   raycaster.setFromCamera(center, camera);
+
+  // 先看怪物
+  const monsterMeshes = monsters.map(m => m.mesh);
   raycaster.far = 6;
-  const hits = raycaster.intersectObjects(world.children);
-  if (hits.length > 0) world.remove(hits[0].object);
+  const mHits = raycaster.intersectObjects(monsterMeshes, true);
+  const mDist = mHits.length ? mHits[0].distance : Infinity;
+
+  // 再看方块
+  const bHits = raycaster.intersectObjects(world.children, false);
+  const bDist = bHits.length ? bHits[0].distance : Infinity;
+
+  if (mHits.length && mDist <= 4.5 && mDist < bDist) {
+    let root = mHits[0].object;
+    while (root.parent && !root.userData.monsterRef) root = root.parent;
+    const m = root.userData.monsterRef;
+    if (m) {
+      m.hp -= 1;
+      const dirVec = new THREE.Vector3().subVectors(m.mesh.position, camera.position).setY(0);
+      if (dirVec.lengthSq() > 0.001) {
+        dirVec.normalize();
+        const nx = m.mesh.position.x + dirVec.x * 0.5;
+        const nz = m.mesh.position.z + dirVec.z * 0.5;
+        const footY = m.mesh.position.y - 0.525;
+        if (!collidesAt(nx, footY, nz, 1.05, 0.35)) {
+          m.mesh.position.x = nx;
+          m.mesh.position.z = nz;
+        }
+      }
+      if (m.hp <= 0) {
+        scene.remove(m.mesh);
+        const idx = monsters.indexOf(m);
+        if (idx >= 0) monsters.splice(idx, 1);
+        meat += 1;
+        updateHUD();
+        showToast('击败怪物，获得肉 +1');
+      }
+      return;
+    }
+  }
+
+  if (bHits.length) {
+    const obj = bHits[0].object;
+    const data = obj.userData;
+    if (data && data.type) {
+      world.remove(obj);
+      blocks.delete(bkey(data.bx, data.by, data.bz));
+      inventory[data.type] = (inventory[data.type] || 0) + 1;
+      updateHUD();
+    }
+  }
 }
 
 function tryPlace() {
+  if (isDead) return;
+  const type = selectedBlock;
+  if ((inventory[type] || 0) <= 0) {
+    showToast(`没有${BLOCK_NAMES[type]}了，先挖点`);
+    return;
+  }
   raycaster.setFromCamera(center, camera);
   raycaster.far = 6;
-  const hits = raycaster.intersectObjects(world.children);
-  if (hits.length === 0) return;
-  const pos = hits[0].object.position.clone().add(hits[0].face.normal);
-  if (world.children.some(c => c.position.distanceToSquared(pos) < 0.01)) return;
-  const dx = pos.x - player.pos.x;
-  const dz = pos.z - player.pos.z;
-  const dy = pos.y - (player.pos.y - 0.85);
-  if (dx * dx + dz * dz < 0.5 && Math.abs(dy) < 1.2) return;
-  const m = new THREE.Mesh(geo, dirtMat);
-  m.position.copy(pos);
-  world.add(m);
+  const hits = raycaster.intersectObjects(world.children, false);
+  if (!hits.length) return;
+
+  const hit = hits[0];
+  const pos = hit.object.position.clone().add(hit.face.normal);
+  const bx = Math.round(pos.x);
+  const by = Math.round(pos.y);
+  const bz = Math.round(pos.z);
+  if (isSolid(bx, by, bz)) return;
+
+  const footY = player.pos.y - EYE;
+  if (Math.abs(player.pos.x - bx) < PLAYER_R + 0.5 &&
+      Math.abs(player.pos.z - bz) < PLAYER_R + 0.5 &&
+      footY < by + 0.5 && footY + 1.75 > by - 0.5) {
+    showToast('不能放在自己身上');
+    return;
+  }
+
+  inventory[type]--;
+  addBlock(bx, by, bz, type);
+  updateHUD();
 }
 
+function tryEat() {
+  if (isDead) return;
+  if (meat <= 0) {
+    showToast('没有肉了，打怪掉落肉');
+    return;
+  }
+  if (hp >= 20 && hunger >= 20) {
+    showToast('状态已经满了');
+    return;
+  }
+  meat--;
+  hunger = Math.min(20, hunger + 6);
+  hp = Math.min(20, hp + 4);
+  updateHUD();
+  showToast('吃肉：生命 +4，饥饿 +6');
+}
+
+// 桌面鼠标
 renderer.domElement.addEventListener('mousedown', e => {
   if (document.pointerLockElement !== renderer.domElement) return;
-  if (e.button === 0) tryDig();
+  if (e.button === 0) tryDigOrAttack();
   else if (e.button === 2) tryPlace();
 });
 renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
 
-// ===== 触摸：右半屏 = 视角 =====
+// ================= 触摸视角 =================
 const half = () => innerWidth / 2;
 let lookId = null;
 let lookStart = null;
 const moveInput = { x: 0, y: 0 };
-
 const canvas = renderer.domElement;
 
 canvas.addEventListener('touchstart', e => {
@@ -228,7 +629,7 @@ canvas.addEventListener('touchstart', e => {
 canvas.addEventListener('touchmove', e => {
   e.preventDefault();
   for (const t of e.changedTouches) {
-    if (t.identifier === lookId) {
+    if (t.identifier === lookId && !isDead) {
       const dx = t.clientX - lookStart.x;
       const dy = t.clientY - lookStart.y;
       player.yaw -= dx * 0.005;
@@ -246,12 +647,12 @@ canvas.addEventListener('touchend', e => {
 });
 canvas.addEventListener('touchcancel', () => { lookId = null; });
 
-// ===== 虚拟摇杆 =====
+// ================= 虚拟摇杆 =================
 const joyBase = document.getElementById('joy-base');
 const joyKnob = document.getElementById('joy-knob');
 let joyTouchId = null;
 let joyCenter = null;
-const JOY_RADIUS = 55;
+const JOY_RADIUS = 52;
 
 function setJoy(px, py) {
   const len = Math.hypot(px, py);
@@ -296,22 +697,116 @@ function endJoy(e) {
 joyBase.addEventListener('touchend', endJoy);
 joyBase.addEventListener('touchcancel', endJoy);
 
-// ===== 挖 / 放 / 跳 按钮 =====
-function doJump() {
-  if (player.onGround) { player.vel.y = 8; player.onGround = false; }
-}
-for (const [id, fn] of [['btnDig', tryDig], ['btnPlace', tryPlace], ['btnJump', doJump]]) {
+// 按钮
+function bindBtn(id, fn) {
   const el = document.getElementById(id);
   el.addEventListener('touchstart', e => { e.preventDefault(); fn(); }, { passive: false });
   el.addEventListener('mousedown', e => { e.preventDefault(); fn(); });
 }
+bindBtn('btnDig', tryDigOrAttack);
+bindBtn('btnPlace', tryPlace);
+bindBtn('btnJump', tryJump);
+bindBtn('btnEat', tryEat);
 
-// ===== 主循环 =====
-const speed = 5;
+// ================= 怪物 =================
+const monsters = [];
+const MONSTER_MAX = 5;
+let spawnTimer = 3;
+
+const monsterGeo = new THREE.BoxGeometry(0.75, 1.05, 0.75);
+const monsterMat = new THREE.MeshLambertMaterial({ color: 0x8b2f2f });
+const eyeGeo = new THREE.BoxGeometry(0.16, 0.12, 0.05);
+const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffe066 });
+
+function createMonsterMesh() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(monsterGeo, monsterMat);
+  g.add(body);
+  const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+  const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
+  eyeL.position.set(-0.18, 0.22, 0.39);
+  eyeR.position.set(0.18, 0.22, 0.39);
+  body.add(eyeL, eyeR);
+  return g;
+}
+
+function spawnMonster() {
+  const angle = Math.random() * Math.PI * 2;
+  const dist = 7 + Math.random() * 6;
+  let sx = Math.round(player.pos.x + Math.cos(angle) * dist);
+  let sz = Math.round(player.pos.z + Math.sin(angle) * dist);
+  sx = Math.max(1, Math.min(WORLD_SIZE - 2, sx));
+  sz = Math.max(1, Math.min(WORLD_SIZE - 2, sz));
+  const top = findTopAt(sx, sz);
+
+  const mesh = createMonsterMesh();
+  mesh.position.set(sx, top + 0.525, sz);
+
+  const monster = {
+    mesh,
+    hp: 3,
+    attackCd: 0.8,
+    speed: 1.35 + Math.random() * 0.35
+  };
+  mesh.userData.monsterRef = monster;
+  scene.add(mesh);
+  monsters.push(monster);
+}
+
+function updateMonsters(dt) {
+  if (isDead) return;
+
+  spawnTimer -= dt;
+  if (spawnTimer <= 0 && monsters.length < MONSTER_MAX) {
+    spawnTimer = 5 + Math.random() * 4;
+    spawnMonster();
+  }
+
+  const px = player.pos.x;
+  const pz = player.pos.z;
+
+  for (const m of monsters) {
+    m.attackCd -= dt;
+    const mx = m.mesh.position.x;
+    const mz = m.mesh.position.z;
+    const dx = px - mx;
+    const dz = pz - mz;
+    const dist = Math.hypot(dx, dz);
+
+    if (dist > 0.9 && dist < 28) {
+      const vx = (dx / dist) * m.speed * dt;
+      const vz = (dz / dist) * m.speed * dt;
+      const footY = m.mesh.position.y - 0.525;
+      const nx = mx + vx;
+      const nz = mz + vz;
+      if (!collidesAt(nx, footY, mz, 1.05, 0.35)) m.mesh.position.x = nx;
+      if (!collidesAt(m.mesh.position.x, footY, nz, 1.05, 0.35)) m.mesh.position.z = nz;
+      m.mesh.lookAt(px, m.mesh.position.y, pz);
+    }
+
+    const support = getSupport(m.mesh.position.x, m.mesh.position.z, m.mesh.position.y + 0.6, 0.35);
+    const groundY = (support > -Infinity ? support : 0.5) + 0.525;
+    m.mesh.position.y += (groundY - m.mesh.position.y) * Math.min(1, dt * 10);
+
+    if (dist < 1.15 && m.attackCd <= 0) {
+      m.attackCd = 1.1;
+      damagePlayer(2, '被怪物击败');
+      if (dist > 0.01) {
+        player.pos.x += (dx / dist) * 0.45;
+        player.pos.z += (dz / dist) * 0.45;
+      }
+    }
+  }
+}
+
+// ================= 主循环 =================
 const clock = new THREE.Clock();
+let hungerAccum = 0;
+let regenAccum = 0;
+let starveAccum = 0;
 
-function animate() {
-  const dt = Math.min(clock.getDelta(), 0.1);
+function updatePlayer(dt) {
+  if (isDead) return;
 
   const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
   const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
@@ -322,16 +817,89 @@ function animate() {
   if (keys['KeyD'] || moveInput.x > 0.3) move.add(right);
   if (keys['KeyA'] || moveInput.x < -0.3) move.sub(right);
 
-  if (move.length() > 0) move.normalize().multiplyScalar(speed * dt);
+  if (move.lengthSq() > 0) {
+    move.normalize().multiplyScalar(SPEED * dt);
+  }
 
-  player.pos.x += move.x;
-  player.pos.z += move.z;
+  const footY = player.pos.y - EYE;
 
-  player.vel.y -= 25 * dt;
-  if (keys['Space'] && player.onGround) { player.vel.y = 8; player.onGround = false; }
-  player.pos.y += player.vel.y * dt;
+  const nx = player.pos.x + move.x;
+  if (!collidesAt(nx, footY, player.pos.z)) player.pos.x = nx;
 
-  if (player.pos.y < 1.7) { player.pos.y = 1.7; player.vel.y = 0; player.onGround = true; }
+  const nz = player.pos.z + move.z;
+  if (!collidesAt(player.pos.x, footY, nz)) player.pos.z = nz;
+
+  const lim = WORLD_SIZE - 1;
+  player.pos.x = Math.max(0, Math.min(lim, player.pos.x));
+  player.pos.z = Math.max(0, Math.min(lim, player.pos.z));
+
+  if (keys['Space']) tryJump();
+
+  player.vel.y -= 24 * dt;
+  let newFootY = footY + player.vel.y * dt;
+
+  if (player.vel.y <= 0) {
+    const support = getSupport(player.pos.x, player.pos.z, footY + 0.1);
+    if (support > -Infinity && newFootY <= support) {
+      const drop = fallStartFootY - support;
+      if (drop > 3.2 && !player.onGround) {
+        const dmg = Math.floor(drop - 2.8);
+        damagePlayer(dmg, '摔死了');
+      }
+      newFootY = support;
+      player.vel.y = 0;
+      player.onGround = true;
+      fallStartFootY = newFootY;
+    } else {
+      if (player.onGround) fallStartFootY = footY;
+      player.onGround = false;
+    }
+  } else {
+    if (player.onGround) fallStartFootY = footY;
+    player.onGround = false;
+    fallStartFootY = Math.max(fallStartFootY, newFootY);
+  }
+
+  player.pos.y = newFootY + EYE;
+
+  // 饥饿与回复
+  const moving = move.lengthSq() > 0;
+  hungerAccum += dt * (moving ? 1.4 : 0.7);
+  if (hungerAccum >= 10) {
+    hungerAccum = 0;
+    if (hunger > 0) {
+      hunger = Math.max(0, hunger - 1);
+      updateHUD();
+    }
+  }
+
+  if (hunger >= 16 && hp < 20) {
+    regenAccum += dt;
+    if (regenAccum >= 4) {
+      regenAccum = 0;
+      hp = Math.min(20, hp + 1);
+      updateHUD();
+    }
+  } else {
+    regenAccum = 0;
+  }
+
+  if (hunger <= 0) {
+    starveAccum += dt;
+    if (starveAccum >= 4) {
+      starveAccum = 0;
+      damagePlayer(1, '饿死了');
+    }
+  } else {
+    starveAccum = 0;
+  }
+}
+
+function animate() {
+  const dt = Math.min(clock.getDelta(), 0.1);
+
+  updatePlayer(dt);
+  updateMonsters(dt);
 
   camera.position.copy(player.pos);
   camera.rotation.order = 'YXZ';
@@ -341,21 +909,16 @@ function animate() {
   renderer.render(scene, camera);
   requestAnimationFrame(animate);
 }
+
+updateHUD();
 animate();
 
-// ===== 窗口调整 =====
+// ================= 窗口调整 =================
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
-
-// ===== PWA（走 APK 时自动跳过） =====
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  });
-}
 </script>
 </body>
 </html>
