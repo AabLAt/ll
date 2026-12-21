@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Mini Craft</title>
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#87ceeb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MiniCraft">
+<style>
+  body { margin: 0; overflow: hidden; background: #87ceeb; touch-action: none; }
+  #touch-ui {
+    position: fixed; bottom: 24px; right: 24px;
+    display: flex; gap: 12px; z-index: 10;
+  }
+  .tbtn {
+    width: 68px; height: 68px; border-radius: 50%;
+    background: rgba(0,0,0,0.45); color: #fff;
+    border: 2px solid rgba(255,255,255,0.6);
+    font-size: 18px; font-weight: bold;
+    user-select: none; -webkit-tap-highlight-color: transparent;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .tbtn:active { background: rgba(255,255,255,0.5); color: #000; }
+
+  #joystick {
+    position: fixed; left: 32px; bottom: 32px;
+    z-index: 10;
+    display: none;
+  }
+  @media (pointer: coarse) { #joystick { display: block; } }
+  #joy-base {
+    width: 130px; height: 130px; border-radius: 50%;
+    background: rgba(0,0,0,0.28);
+    border: 2px solid rgba(255,255,255,0.5);
+    position: relative;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #joy-knob {
+    position: absolute; left: 50%; top: 50%;
+    width: 54px; height: 54px; margin: -27px 0 0 -27px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.75);
+    transition: transform 0.05s linear;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<div id="joystick">
+  <div id="joy-base">
+    <div id="joy-knob"></div>
+  </div>
+</div>
+
+<div id="touch-ui">
+  <div class="tbtn" id="btnDig">挖</div>
+  <div class="tbtn" id="btnPlace">放</div>
+  <div class="tbtn" id="btnJump">跳</div>
+</div>
+
+<script type="importmap">
+{"imports":{"three":"./three.module.js"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ===== 场景 =====
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 1000);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// ===== 贴图 =====
+function makeTexture(drawFn) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 16;
+  const ctx = c.getContext('2d');
+  drawFn(ctx);
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  return tex;
+}
+
+const grassTop = makeTexture(ctx => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const g = 120 + Math.random() * 60;
+    ctx.fillStyle = `rgb(${g * 0.4 | 0},${g | 0},${g * 0.35 | 0})`;
+    ctx.fillRect(x, y, 1, 1);
+  }
+});
+
+const dirt = makeTexture(ctx => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const b = 90 + Math.random() * 50;
+    ctx.fillStyle = `rgb(${b | 0},${b * 0.65 | 0},${b * 0.4 | 0})`;
+    ctx.fillRect(x, y, 1, 1);
+  }
+});
+
+const grassSide = makeTexture(ctx => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    if (y < 4) {
+      const g = 120 + Math.random() * 60;
+      ctx.fillStyle = `rgb(${g * 0.4 | 0},${g | 0},${g * 0.35 | 0})`;
+    } else {
+      const b = 90 + Math.random() * 50;
+      ctx.fillStyle = `rgb(${b | 0},${b * 0.65 | 0},${b * 0.4 | 0})`;
+    }
+    ctx.fillRect(x, y, 1, 1);
+  }
+});
+
+// 材质数组顺序：+x -x +y -y +z -z
+const grassMat = [
+  new THREE.MeshLambertMaterial({ map: grassSide }),
+  new THREE.MeshLambertMaterial({ map: grassSide }),
+  new THREE.MeshLambertMaterial({ map: grassTop }),
+  new THREE.MeshLambertMaterial({ map: dirt }),
+  new THREE.MeshLambertMaterial({ map: grassSide }),
+  new THREE.MeshLambertMaterial({ map: grassSide }),
+];
+const dirtMat = new THREE.MeshLambertMaterial({ map: dirt });
+
+// ===== 地形 =====
+const geo = new THREE.BoxGeometry(1, 1, 1);
+const world = new THREE.Group();
+const size = 16;
+for (let x = 0; x < size; x++) for (let z = 0; z < size; z++) {
+  const h = Math.floor(Math.random() * 3);
+  for (let y = 0; y <= h; y++) {
+    const isTop = y === h;
+    const m = new THREE.Mesh(geo, isTop ? grassMat : dirtMat);
+    m.position.set(x, y, z);
+    world.add(m);
+  }
+}
+scene.add(world);
+
+// ===== 光照 =====
+scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+const dir = new THREE.DirectionalLight(0xffffff, 0.8);
+dir.position.set(1, 2, 1);
+scene.add(dir);
+
+// ===== 玩家 =====
+const player = {
+  pos: new THREE.Vector3(8, 12, 8),
+  vel: new THREE.Vector3(),
+  yaw: 0, pitch: 0,
+  onGround: false
+};
+const keys = {};
+addEventListener('keydown', e => keys[e.code] = true);
+addEventListener('keyup', e => keys[e.code] = false);
+addEventListener('mousemove', e => {
+  if (document.pointerLockElement === renderer.domElement) {
+    player.yaw -= e.movementX * 0.002;
+    player.pitch -= e.movementY * 0.002;
+    player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch));
+  }
+});
+renderer.domElement.addEventListener('click', () => {
+  if (!('ontouchstart' in window)) {
+    renderer.domElement.requestPointerLock();
+  }
+});
+
+// ===== 挖 / 放方块 =====
+const raycaster = new THREE.Raycaster();
+const center = new THREE.Vector2(0, 0);
+
+function tryDig() {
+  raycaster.setFromCamera(center, camera);
+  raycaster.far = 6;
+  const hits = raycaster.intersectObjects(world.children);
+  if (hits.length > 0) world.remove(hits[0].object);
+}
+
+function tryPlace() {
+  raycaster.setFromCamera(center, camera);
+  raycaster.far = 6;
+  const hits = raycaster.intersectObjects(world.children);
+  if (hits.length === 0) return;
+  const pos = hits[0].object.position.clone().add(hits[0].face.normal);
+  if (world.children.some(c => c.position.distanceToSquared(pos) < 0.01)) return;
+  const dx = pos.x - player.pos.x;
+  const dz = pos.z - player.pos.z;
+  const dy = pos.y - (player.pos.y - 0.85);
+  if (dx * dx + dz * dz < 0.5 && Math.abs(dy) < 1.2) return;
+  const m = new THREE.Mesh(geo, dirtMat);
+  m.position.copy(pos);
+  world.add(m);
+}
+
+renderer.domElement.addEventListener('mousedown', e => {
+  if (document.pointerLockElement !== renderer.domElement) return;
+  if (e.button === 0) tryDig();
+  else if (e.button === 2) tryPlace();
+});
+renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
+
+// ===== 触摸：右半屏 = 视角 =====
+const half = () => innerWidth / 2;
+let lookId = null;
+let lookStart = null;
+const moveInput = { x: 0, y: 0 };
+
+const canvas = renderer.domElement;
+
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.clientX >= half() && lookId === null) {
+      lookId = t.identifier;
+      lookStart = { x: t.clientX, y: t.clientY };
+    }
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === lookId) {
+      const dx = t.clientX - lookStart.x;
+      const dy = t.clientY - lookStart.y;
+      player.yaw -= dx * 0.005;
+      player.pitch -= dy * 0.005;
+      player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch));
+      lookStart = { x: t.clientX, y: t.clientY };
+    }
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchend', e => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === lookId) lookId = null;
+  }
+});
+canvas.addEventListener('touchcancel', () => { lookId = null; });
+
+// ===== 虚拟摇杆 =====
+const joyBase = document.getElementById('joy-base');
+const joyKnob = document.getElementById('joy-knob');
+let joyTouchId = null;
+let joyCenter = null;
+const JOY_RADIUS = 55;
+
+function setJoy(px, py) {
+  const len = Math.hypot(px, py);
+  const clamped = Math.min(len, JOY_RADIUS);
+  const angle = Math.atan2(py, px);
+  const nx = Math.cos(angle) * clamped;
+  const ny = Math.sin(angle) * clamped;
+  joyKnob.style.transform = `translate(${nx}px, ${ny}px)`;
+  moveInput.x = nx / JOY_RADIUS;
+  moveInput.y = ny / JOY_RADIUS;
+}
+
+joyBase.addEventListener('touchstart', e => {
+  e.preventDefault();
+  e.stopPropagation();
+  const t = e.changedTouches[0];
+  joyTouchId = t.identifier;
+  const rect = joyBase.getBoundingClientRect();
+  joyCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  setJoy(t.clientX - joyCenter.x, t.clientY - joyCenter.y);
+}, { passive: false });
+
+joyBase.addEventListener('touchmove', e => {
+  e.preventDefault();
+  e.stopPropagation();
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyTouchId) {
+      setJoy(t.clientX - joyCenter.x, t.clientY - joyCenter.y);
+    }
+  }
+}, { passive: false });
+
+function endJoy(e) {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyTouchId) {
+      joyTouchId = null;
+      joyKnob.style.transform = 'translate(0, 0)';
+      moveInput.x = moveInput.y = 0;
+    }
+  }
+}
+joyBase.addEventListener('touchend', endJoy);
+joyBase.addEventListener('touchcancel', endJoy);
+
+// ===== 挖 / 放 / 跳 按钮 =====
+function doJump() {
+  if (player.onGround) { player.vel.y = 8; player.onGround = false; }
+}
+for (const [id, fn] of [['btnDig', tryDig], ['btnPlace', tryPlace], ['btnJump', doJump]]) {
+  const el = document.getElementById(id);
+  el.addEventListener('touchstart', e => { e.preventDefault(); fn(); }, { passive: false });
+  el.addEventListener('mousedown', e => { e.preventDefault(); fn(); });
+}
+
+// ===== 主循环 =====
+const speed = 5;
+const clock = new THREE.Clock();
+
+function animate() {
+  const dt = Math.min(clock.getDelta(), 0.1);
+
+  const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+  const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+  const move = new THREE.Vector3();
+
+  if (keys['KeyW'] || moveInput.y < -0.3) move.add(forward);
+  if (keys['KeyS'] || moveInput.y > 0.3) move.sub(forward);
+  if (keys['KeyD'] || moveInput.x > 0.3) move.add(right);
+  if (keys['KeyA'] || moveInput.x < -0.3) move.sub(right);
+
+  if (move.length() > 0) move.normalize().multiplyScalar(speed * dt);
+
+  player.pos.x += move.x;
+  player.pos.z += move.z;
+
+  player.vel.y -= 25 * dt;
+  if (keys['Space'] && player.onGround) { player.vel.y = 8; player.onGround = false; }
+  player.pos.y += player.vel.y * dt;
+
+  if (player.pos.y < 1.7) { player.pos.y = 1.7; player.vel.y = 0; player.onGround = true; }
+
+  camera.position.copy(player.pos);
+  camera.rotation.order = 'YXZ';
+  camera.rotation.y = player.yaw;
+  camera.rotation.x = player.pitch;
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(animate);
+}
+animate();
+
+// ===== 窗口调整 =====
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// ===== PWA（走 APK 时自动跳过） =====
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
